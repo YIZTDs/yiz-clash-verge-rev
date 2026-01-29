@@ -35,7 +35,8 @@ A Clash Meta GUI based on <a href="https://github.com/tauri-apps/tauri">Tauri</a
 - 全局扩展：包含硬编码的全局扩展脚本和全局扩展覆写配置；
 - 更新：使用YIZ内部的[更新代理服务](https://github.com/YIZTDs/YizUpdateServer)进行应用更新检查以及默认订阅更新；
 - UI：切换新的应用图标；更新UI主题风格；隐藏非必要的选项至管理员模式(设置页面通过`Ctrl+Shift+Y`进入)；
-- 注册表：注册表添加 YIZ 相关变量，方便识别 YIZ 版本的 Clash Verge Rev；
+- 注册表：注册表添加 YIZ 相关变量，方便识别 YIZ Gateway；
+- 安装程序：自动卸载本机的 Clash Verge Rev，避免与 YIZ Gateway 发生冲突。
 
 ### YIZ Dev Tips
 
@@ -52,7 +53,7 @@ A Clash Meta GUI based on <a href="https://github.com/tauri-apps/tauri">Tauri</a
 
 请到发布页面下载对应的安装包：[Release page](https://github.com/clash-verge-rev/clash-verge-rev/releases)<br>
 Go to the [Release page](https://github.com/clash-verge-rev/clash-verge-rev/releases) to download the corresponding installation package<br>
-Supports Windows (x64/x86), Linux (x64/arm64) and macOS 10.15+ (intel/apple).
+Supports Windows (x64/x86), Linux (x64/arm64) and macOS 11+ (intel/apple).
 
 #### 安装说明和常见问题，请到 [文档页](https://clash-verge-rev.github.io/) 查看
 
@@ -83,6 +84,24 @@ pnpm i
 pnpm run prebuild
 pnpm dev
 ```
+
+### Release tag & remote build
+
+- 确认 `package.json` 与 `src-tauri/tauri*.conf.json` 里的版本号已更新（当前：`2.4.5-yiz.3`）。
+- **必须让标签指向 `main` 分支的最新提交**，否则 release workflow 会拒绝构建。
+- 推荐操作步骤：
+
+```shell
+git fetch origin
+git checkout main
+git pull                 # 确保 main 最新
+# 如果版本修改在其他分支，请先 merge/rebase 到 main 并 push
+git tag -a v2.4.5-yiz.3 -m "v2.4.5-yiz.3"   # 打在当前 HEAD（即 main）
+git push origin main                         # 如 main 有新提交需同步
+git push origin v2.4.5-yiz.3                 # 仅推送标签触发 release
+```
+
+（工作流监听推送到 origin 的 tag；保证 tag 来自主分支即可自动产出 release 包。）
 
 ## Acknowledgement
 

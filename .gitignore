@@ -27,3 +27,8 @@ target
 
 # Updater
 .env
+
+# vfox (upstream)
+CLAUDE.md
+.vfox.toml
+.vfox/

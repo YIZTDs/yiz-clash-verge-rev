@@ -1,5 +1,5 @@
-import getSystem from "@/utils/get-system";
-const OS = getSystem();
+import getSystem from '@/utils/get-system'
+const OS = getSystem()
 
 // default theme setting
 export const defaultTheme = {
@@ -13,9 +13,9 @@ export const defaultTheme = {
   success_color: "#2FBF8A",
   background_color: "#FFF4F7",
   font_family: `-apple-system, BlinkMacSystemFont,"Microsoft YaHei UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji"${
-    OS === "windows" ? ", twemoji mozilla" : ""
+    OS === 'windows' ? ', twemoji mozilla' : ''
   }`,
-};
+}
 
 // dark mode
 export const defaultDarkTheme = {

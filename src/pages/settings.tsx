@@ -18,25 +18,25 @@ const isYizEdition =
   import.meta.env.VITE_YIZ_EDITION === "true";
 
 const SettingPage = () => {
-  const { t } = useTranslation();
+  const { t } = useTranslation()
 
   const onError = (err: any) => {
-    showNotice.error(err);
-  };
+    showNotice.error(err)
+  }
 
   const toGithubRepo = useLockFn(() => {
-    return openWebUrl("https://github.com/clash-verge-rev/clash-verge-rev");
-  });
+    return openWebUrl('https://github.com/clash-verge-rev/clash-verge-rev')
+  })
 
   const toGithubDoc = useLockFn(() => {
-    return openWebUrl("https://clash-verge-rev.github.io/index.html");
-  });
+    return openWebUrl('https://clash-verge-rev.github.io/index.html')
+  })
 
   const toTelegramChannel = useLockFn(() => {
-    return openWebUrl("https://t.me/clash_verge_re");
-  });
+    return openWebUrl('https://t.me/clash_verge_re')
+  })
 
-  const mode = useThemeMode();
+const mode = useThemeMode();
   const isDark = mode === "light" ? false : true;
   const setAdminUI = useSetAdminUI();
   const isYizAdminUI = useAdminUI();
@@ -72,13 +72,13 @@ const SettingPage = () => {
 
   return (
     <BasePage
-      title={t("settings.page.title")}
+      title={t('settings.page.title')}
       header={
         <ButtonGroup variant="contained" aria-label="Basic button group">
           <IconButton
             size="medium"
             color="inherit"
-            title={t("settings.page.actions.manual")}
+            title={t('settings.page.actions.manual')}
             onClick={toGithubDoc}
           >
             <HelpOutlineRounded fontSize="inherit" />
@@ -86,7 +86,7 @@ const SettingPage = () => {
           <IconButton
             size="medium"
             color="inherit"
-            title={t("settings.page.actions.telegram")}
+            title={t('settings.page.actions.telegram')}
             onClick={toTelegramChannel}
           >
             <Telegram fontSize="inherit" />
@@ -95,7 +95,7 @@ const SettingPage = () => {
           <IconButton
             size="medium"
             color="inherit"
-            title={t("settings.page.actions.github")}
+            title={t('settings.page.actions.github')}
             onClick={toGithubRepo}
           >
             <GitHub fontSize="inherit" />
@@ -109,12 +109,12 @@ const SettingPage = () => {
             sx={{
               borderRadius: 2,
               marginBottom: 1.5,
-              backgroundColor: isDark ? "#282a36" : "#ffffff",
+              backgroundColor: isDark ? '#282a36' : '#ffffff',
             }}
           >
             <SettingSystem onError={onError} />
           </Box>
-          {(!isYizEdition || isYizAdminUI) && (
+{(!isYizEdition || isYizAdminUI) && (
             <Box
               sx={{
                 borderRadius: 2,
@@ -130,12 +130,12 @@ const SettingPage = () => {
             sx={{
               borderRadius: 2,
               marginBottom: 1.5,
-              backgroundColor: isDark ? "#282a36" : "#ffffff",
+              backgroundColor: isDark ? '#282a36' : '#ffffff',
             }}
           >
             <SettingVergeBasic onError={onError} />
           </Box>
-          {(!isYizEdition || isYizAdminUI) && (
+{(!isYizEdition || isYizAdminUI) && (
             <Box
               sx={{
                 borderRadius: 2,
@@ -148,7 +148,7 @@ const SettingPage = () => {
         </Grid>
       </Grid>
     </BasePage>
-  );
-};
+  )
+}
 
-export default SettingPage;
+export default SettingPage

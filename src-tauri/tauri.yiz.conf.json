@@ -1,5 +1,5 @@
 {
-  "version": "2.4.5-yiz.3",
+  "version": "2.4.7-yiz.0",
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "YIZ Gateway",
   "identifier": "io.github.yiztds.yiz-gateway",

@@ -12,3 +12,5 @@ target
 
 # ignore yiz edition builtin files
 yiz
+
+Cargo.lock
