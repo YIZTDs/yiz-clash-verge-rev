@@ -377,3 +377,17 @@ Run `pnpm i18n:types` to regenerate type definitions after adding new keys.
 ## Agent-Specific Notes
 
 - Always use Context7 MCP when I need library/API documentation, code generation, setup or configuration steps without me having to explicitly ask.
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked in Linear under the `YIZ` team and `YizGateway` project through the installed Codex Linear plugin. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default canonical triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This repository uses a single-context layout with `CONTEXT.md` at the root and ADRs under `docs/adr/`. See `docs/agents/domain.md`.
