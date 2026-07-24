@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { BaseDialog, DialogRef, Switch } from '@/components/base'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
+import { isYizEdition } from '@/utils/yiz-edition'
 
 import { HotkeyInput } from './hotkey-input'
 
@@ -26,6 +27,10 @@ const HOTKEY_FUNC = [
   'entry_lightweight_mode',
   'reactivate_profiles',
 ] as const
+
+const YIZ_HOTKEY_FUNC = HOTKEY_FUNC.filter(
+  (func) => func !== 'clash_mode_global',
+)
 
 const HOTKEY_FUNC_LABELS: Record<(typeof HOTKEY_FUNC)[number], string> = {
   open_or_close_dashboard:
@@ -122,7 +127,7 @@ export const HotkeyViewer = forwardRef<DialogRef>((props, ref) => {
         />
       </ItemWrapper>
 
-      {HOTKEY_FUNC.map((func) => (
+      {(isYizEdition ? YIZ_HOTKEY_FUNC : HOTKEY_FUNC).map((func) => (
         <ItemWrapper key={func}>
           <Typography>{t(HOTKEY_FUNC_LABELS[func])}</Typography>
           <HotkeyInput

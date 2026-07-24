@@ -16,8 +16,10 @@ import {
   updateProxyChainConfigInRuntime,
 } from '@/services/cmds'
 import { debugLog } from '@/utils/debug'
+import { isExternalGlobalState, isYizEdition } from '@/utils/yiz-edition'
 
 const MODES = ['rule', 'global', 'direct'] as const
+const YIZ_MODES = ['rule', 'direct'] as const
 type Mode = (typeof MODES)[number]
 const MODE_SET = new Set<string>(MODES)
 const isMode = (value: unknown): value is Mode =>
@@ -48,12 +50,15 @@ const ProxyPage = () => {
   }, [])
   const { verge } = useVerge()
 
-  const modeList = useMemo(() => MODES, [])
+  const modeList = useMemo(() => (isYizEdition ? YIZ_MODES : MODES), [])
 
-  const normalizedMode = clashConfig?.mode?.toLowerCase()
-  const curMode = isMode(normalizedMode) ? normalizedMode : undefined
+  const normalizedMode = clashConfig?.mode?.trim().toLowerCase()
+  const isExternalGlobal = isExternalGlobalState(clashConfig?.mode)
+  const activeChainMode = isChainMode && !isExternalGlobal
+  const curMode =
+    !isExternalGlobal && isMode(normalizedMode) ? normalizedMode : undefined
 
-  const onChangeMode = useLockFn(async (mode: Mode) => {
+  const onChangeMode = useLockFn(async (mode: (typeof modeList)[number]) => {
     // 断开连接
     if (mode !== curMode && verge?.auto_close_connection) {
       closeAllConnections()
@@ -132,7 +137,7 @@ const ProxyPage = () => {
       full
       contentStyle={{ height: '101.5%' }}
       title={
-        isChainMode
+        activeChainMode
           ? t('proxies.page.title.chainMode')
           : t('proxies.page.title.default')
       }
@@ -153,29 +158,37 @@ const ProxyPage = () => {
             ))}
           </ButtonGroup>
 
-          <Button
-            size="small"
-            variant={isChainMode ? 'contained' : 'outlined'}
-            onClick={onToggleChainMode}
-            sx={{ ml: 1 }}
-            startIcon={
-              isChainMode ? (
-                <LanRounded fontSize="small" />
-              ) : (
-                <LanOutlined fontSize="small" />
-              )
-            }
-          >
-            {t('proxies.page.actions.toggleChain')}
-          </Button>
+          {!isExternalGlobal && (
+            <Button
+              size="small"
+              variant={activeChainMode ? 'contained' : 'outlined'}
+              onClick={onToggleChainMode}
+              sx={{ ml: 1 }}
+              startIcon={
+                activeChainMode ? (
+                  <LanRounded fontSize="small" />
+                ) : (
+                  <LanOutlined fontSize="small" />
+                )
+              }
+            >
+              {t('proxies.page.actions.toggleChain')}
+            </Button>
+          )}
         </Box>
       }
     >
-      <ProxyGroups
-        mode={curMode ?? 'rule'}
-        isChainMode={isChainMode}
-        chainConfigData={chainConfigData}
-      />
+      {isExternalGlobal ? (
+        <Box sx={{ px: 2, py: 1, color: 'text.secondary' }}>
+          {t('home.components.clashMode.errors.externalGlobalState')}
+        </Box>
+      ) : (
+        <ProxyGroups
+          mode={curMode ?? 'rule'}
+          isChainMode={activeChainMode}
+          chainConfigData={chainConfigData}
+        />
+      )}
     </BasePage>
   )
 }

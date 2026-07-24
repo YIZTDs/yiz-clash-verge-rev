@@ -690,6 +690,7 @@ async fn create_tray_menu(
         hotkeys.get("clash_mode_rule").map(|s| s.as_str()),
     )?;
 
+    #[cfg(not(feature = "yiz-edition"))]
     let global_mode = &CheckMenuItem::with_id(
         app_handle,
         MenuIds::GLOBAL_MODE,
@@ -712,21 +713,22 @@ async fn create_tray_menu(
         None
     } else {
         let current_mode_text = match current_proxy_mode {
+            #[cfg(not(feature = "yiz-edition"))]
             "global" => clash_verge_i18n::t!("tray.global"),
             "direct" => clash_verge_i18n::t!("tray.direct"),
             _ => clash_verge_i18n::t!("tray.rule"),
         };
         let outbound_modes_label = format!("{} ({})", texts.outbound_modes, current_mode_text);
+        let mut outbound_mode_items: Vec<&dyn IsMenuItem<Wry>> = vec![rule_mode];
+        #[cfg(not(feature = "yiz-edition"))]
+        outbound_mode_items.push(global_mode);
+        outbound_mode_items.push(direct_mode);
         Some(Submenu::with_id_and_items(
             app_handle,
             MenuIds::OUTBOUND_MODES,
             outbound_modes_label.as_str(),
             true,
-            &[
-                rule_mode as &dyn IsMenuItem<Wry>,
-                global_mode as &dyn IsMenuItem<Wry>,
-                direct_mode as &dyn IsMenuItem<Wry>,
-            ],
+            &outbound_mode_items,
         )?)
     };
 
@@ -738,8 +740,16 @@ async fn create_tray_menu(
         &profile_menu_items_refs,
     )?;
 
+    #[cfg(feature = "yiz-edition")]
+    let proxy_menu_mode = if current_proxy_mode == "global" {
+        "rule"
+    } else {
+        current_proxy_mode
+    };
+    #[cfg(not(feature = "yiz-edition"))]
+    let proxy_menu_mode = current_proxy_mode;
     let proxy_sub_menus =
-        create_subcreate_proxy_menu_item(app_handle, current_proxy_mode, proxy_group_order_map, proxy_nodes_data);
+        create_subcreate_proxy_menu_item(app_handle, proxy_menu_mode, proxy_group_order_map, proxy_nodes_data);
 
     let (proxies_menu, inline_proxy_items) = match tray_proxy_groups_display_mode {
         "default" => create_proxy_menu_item(app_handle, false, proxy_sub_menus, &texts.proxies)?,
@@ -847,11 +857,10 @@ async fn create_tray_menu(
     let mut menu_items: Vec<&dyn IsMenuItem<Wry>> = vec![open_window, separator];
 
     if show_outbound_modes_inline {
-        menu_items.extend_from_slice(&[
-            rule_mode as &dyn IsMenuItem<Wry>,
-            global_mode as &dyn IsMenuItem<Wry>,
-            direct_mode as &dyn IsMenuItem<Wry>,
-        ]);
+        menu_items.push(rule_mode);
+        #[cfg(not(feature = "yiz-edition"))]
+        menu_items.push(global_mode);
+        menu_items.push(direct_mode);
     } else if let Some(ref outbound_modes) = outbound_modes {
         menu_items.push(outbound_modes);
     }
@@ -939,7 +948,18 @@ fn on_menu_event(_: &AppHandle, event: MenuEvent) {
     }
     AsyncHandler::spawn(|| async move {
         match event.id.as_ref() {
+            #[cfg(not(feature = "yiz-edition"))]
             mode @ (MenuIds::RULE_MODE | MenuIds::GLOBAL_MODE | MenuIds::DIRECT_MODE) => {
+                // Removing the the "tray_" prefix and "_mode" suffix
+                if let Some(stripped) = mode.strip_prefix("tray_")
+                    && let Some(final_mode) = stripped.strip_suffix("_mode")
+                {
+                    logging!(info, Type::ProxyMode, "Switch Proxy Mode To: {}", final_mode);
+                    feat::change_clash_mode(final_mode.into()).await;
+                }
+            }
+            #[cfg(feature = "yiz-edition")]
+            mode @ (MenuIds::RULE_MODE | MenuIds::DIRECT_MODE) => {
                 // Removing the the "tray_" prefix and "_mode" suffix
                 if let Some(stripped) = mode.strip_prefix("tray_")
                     && let Some(final_mode) = stripped.strip_suffix("_mode")

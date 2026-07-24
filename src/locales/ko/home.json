@@ -118,7 +118,8 @@
     },
     "clashMode": {
       "errors": {
-        "communication": "코어 통신 오류"
+        "communication": "코어 통신 오류",
+        "externalGlobalState": "The current mode is not managed by the app. Choose Rule or Direct to resume app control."
       },
       "labels": {
         "rule": "규칙",

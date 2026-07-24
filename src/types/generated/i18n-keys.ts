@@ -89,6 +89,7 @@ export const translationKeys = [
   'home.components.traffic.legends.download',
   'home.components.traffic.patterns.minutes',
   'home.components.clashMode.errors.communication',
+  'home.components.clashMode.errors.externalGlobalState',
   'home.components.clashMode.labels.rule',
   'home.components.clashMode.labels.global',
   'home.components.clashMode.labels.direct',

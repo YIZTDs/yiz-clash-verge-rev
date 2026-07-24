@@ -118,7 +118,8 @@
     },
     "clashMode": {
       "errors": {
-        "communication": "內核通信錯誤"
+        "communication": "內核通信錯誤",
+        "externalGlobalState": "目前模式不由 App 管理。請選擇規則或直連以恢復 App 管理。"
       },
       "labels": {
         "rule": "規則",

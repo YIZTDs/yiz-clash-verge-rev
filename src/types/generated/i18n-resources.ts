@@ -57,6 +57,7 @@ export interface TranslationResources {
           }
           errors: {
             communication: string
+            externalGlobalState: string
           }
           labels: {
             direct: string

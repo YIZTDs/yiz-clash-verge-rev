@@ -74,6 +74,8 @@ impl Config {
     pub async fn init_config() -> Result<()> {
         Self::ensure_default_profile_items().await?;
         #[cfg(feature = "yiz-edition")]
+        Self::migrate_yiz_disabled_outbound_mode().await;
+        #[cfg(feature = "yiz-edition")]
         if let Err(err) = Self::ensure_yiz_defaults().await {
             logging!(warn, Type::Config, "YIZ defaults init failed: {}", err);
         }
@@ -117,6 +119,64 @@ impl Config {
         }
 
         Ok(())
+    }
+
+    /// Enforce the YIZ outbound-mode policy before any runtime configuration,
+    /// tray, hotkey, or core initialization can observe persisted state.
+    #[cfg(feature = "yiz-edition")]
+    async fn migrate_yiz_disabled_outbound_mode() {
+        let clash = Self::clash().await;
+        let mode_to_migrate = clash.data_arc().0.get("mode").and_then(Value::as_str).and_then(|mode| {
+            let effective_mode = crate::feat::effective_clash_mode(mode);
+            (effective_mode != mode).then_some(effective_mode.to_owned())
+        });
+        let mode_changed = mode_to_migrate.is_some();
+        if mode_changed {
+            let mode_to_migrate = mode_to_migrate.expect("checked above");
+            clash.edit_draft(|config| {
+                config.0.insert("mode".into(), mode_to_migrate.into());
+            });
+            clash.apply();
+            let data = clash.data_arc();
+            if let Err(err) = data.save_config().await {
+                logging!(
+                    error,
+                    Type::Config,
+                    "failed to persist YIZ mode migration; continuing with rule mode: {err}"
+                );
+            }
+        }
+
+        let verge = Self::verge().await;
+        let hotkeys_changed = verge.data_arc().hotkeys.as_ref().is_some_and(|hotkeys| {
+            hotkeys.iter().any(|hotkey| {
+                hotkey
+                    .split(',')
+                    .next()
+                    .is_some_and(|function| function.trim() == "clash_mode_global")
+            })
+        });
+        if hotkeys_changed {
+            verge.edit_draft(|config| {
+                if let Some(hotkeys) = config.hotkeys.as_mut() {
+                    hotkeys.retain(|hotkey| {
+                        hotkey
+                            .split(',')
+                            .next()
+                            .is_none_or(|function| function.trim() != "clash_mode_global")
+                    });
+                }
+            });
+            verge.apply();
+            let data = verge.data_arc();
+            if let Err(err) = data.save_file().await {
+                logging!(
+                    error,
+                    Type::Config,
+                    "failed to persist YIZ hotkey migration; continuing without global hotkey: {err}"
+                );
+            }
+        }
     }
 
     #[cfg(feature = "yiz-edition")]
@@ -412,6 +472,34 @@ impl Config {
 
         let _ = tokio::join!(save_clash_task, save_verge_task, save_profiles_task);
         logging!(info, Type::Config, "save all draft data finished");
+    }
+}
+
+#[cfg(all(test, feature = "yiz-edition"))]
+mod yiz_mode_tests {
+
+    #[test]
+    fn yiz_migration_uses_the_same_global_detection_as_mode_requests() {
+        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
+            assert_eq!(crate::feat::effective_clash_mode(mode), "rule");
+        }
+    }
+
+    #[test]
+    fn yiz_hotkey_migration_removes_only_legacy_global_mode_hotkeys() {
+        let mut hotkeys = vec![
+            "clash_mode_rule,Ctrl+R".to_string(),
+            " clash_mode_global , Ctrl+G".to_string(),
+            "toggle_system_proxy,Ctrl+P".to_string(),
+        ];
+        hotkeys.retain(|hotkey| {
+            hotkey
+                .split(',')
+                .next()
+                .is_none_or(|function| function.trim() != "clash_mode_global")
+        });
+
+        assert_eq!(hotkeys, ["clash_mode_rule,Ctrl+R", "toggle_system_proxy,Ctrl+P"]);
     }
 }
 

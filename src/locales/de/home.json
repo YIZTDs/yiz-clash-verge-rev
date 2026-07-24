@@ -118,7 +118,8 @@
     },
     "clashMode": {
       "errors": {
-        "communication": "Core communication error"
+        "communication": "Core communication error",
+        "externalGlobalState": "The current mode is not managed by the app. Choose Rule or Direct to resume app control."
       },
       "labels": {
         "rule": "Regel-Modus",

@@ -40,6 +40,7 @@ import { useVerge } from '@/hooks/use-verge'
 import { useAppData } from '@/providers/app-data-context'
 import delayManager from '@/services/delay'
 import { debugLog } from '@/utils/debug'
+import { isExternalGlobalState } from '@/utils/yiz-edition'
 
 // 本地存储的键名
 const STORAGE_KEY_GROUP = 'clash-verge-selected-proxy-group'
@@ -173,8 +174,9 @@ export const CurrentProxyCard = () => {
   })
 
   // 判断模式
-  const mode = clashConfig?.mode?.toLowerCase() || 'rule'
-  const isGlobalMode = mode === 'global'
+  const mode = clashConfig?.mode?.trim().toLowerCase() || 'rule'
+  const isExternalGlobal = isExternalGlobalState(clashConfig?.mode)
+  const isGlobalMode = mode === 'global' && !isExternalGlobal
   const isDirectMode = mode === 'direct'
 
   // Sorting type state
@@ -994,7 +996,7 @@ export const CurrentProxyCard = () => {
               value={state.selection.group}
               onChange={handleGroupChange}
               label={t('home.components.currentProxy.labels.group')}
-              disabled={isGlobalMode || isDirectMode}
+              disabled={isExternalGlobal || isGlobalMode || isDirectMode}
             >
               {state.proxyData.groups.map((group) => (
                 <MenuItem key={group.name} value={group.name}>
@@ -1014,7 +1016,7 @@ export const CurrentProxyCard = () => {
               value={state.selection.proxy}
               onChange={handleProxyChange}
               label={t('home.components.currentProxy.labels.proxy')}
-              disabled={isDirectMode}
+              disabled={isExternalGlobal || isDirectMode}
               renderValue={renderProxyValue}
               MenuProps={{
                 PaperProps: {

@@ -13,8 +13,10 @@ import { useVerge } from '@/hooks/use-verge'
 import { useAppData } from '@/providers/app-data-context'
 import { patchClashMode } from '@/services/cmds'
 import type { TranslationKey } from '@/types/generated/i18n-keys'
+import { isExternalGlobalState, isYizEdition } from '@/utils/yiz-edition'
 
 const CLASH_MODES = ['rule', 'global', 'direct'] as const
+const YIZ_CLASH_MODES = ['rule', 'direct'] as const
 type ClashMode = (typeof CLASH_MODES)[number]
 
 const isClashMode = (mode: string): mode is ClashMode =>
@@ -44,21 +46,27 @@ export const ClashModeCard = () => {
   const { clashConfig, refreshClashConfig } = useAppData()
 
   // 支持的模式列表
-  const modeList = CLASH_MODES
+  const modeList = isYizEdition ? YIZ_CLASH_MODES : CLASH_MODES
 
   // 直接使用API返回的模式，不维护本地状态
-  const currentMode = clashConfig?.mode?.toLowerCase()
+  const currentMode = clashConfig?.mode?.trim().toLowerCase()
+  const isExternalGlobal = isExternalGlobalState(clashConfig?.mode)
   const currentModeKey =
-    typeof currentMode === 'string' && isClashMode(currentMode)
+    !isExternalGlobal &&
+    typeof currentMode === 'string' &&
+    isClashMode(currentMode)
       ? currentMode
       : undefined
 
   const modeDescription = useMemo(() => {
+    if (isExternalGlobal) {
+      return t('home.components.clashMode.errors.externalGlobalState')
+    }
     if (currentModeKey) {
       return t(MODE_META[currentModeKey].description)
     }
     return t('home.components.clashMode.errors.communication')
-  }, [currentModeKey, t])
+  }, [currentModeKey, isExternalGlobal, t])
 
   // 模式图标映射
   const modeIcons = useMemo(
@@ -71,7 +79,7 @@ export const ClashModeCard = () => {
   )
 
   // 切换模式的处理函数
-  const onChangeMode = useLockFn(async (mode: ClashMode) => {
+  const onChangeMode = useLockFn(async (mode: (typeof modeList)[number]) => {
     if (mode === currentModeKey) return
     if (verge?.auto_close_connection) {
       closeAllConnections()

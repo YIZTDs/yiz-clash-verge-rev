@@ -9,6 +9,20 @@ use clash_verge_logging::{Type, logging, logging_error};
 use serde_yaml_ng::{Mapping, Value};
 use smartstring::alias::String;
 
+/// Converts App-controlled mode requests into the effective core mode.
+///
+/// In YIZ Edition, global mode is a disabled outbound mode. The core still
+/// understands it for external-controller clients, but App requests always
+/// fall back to rule mode.
+pub fn effective_clash_mode(requested_mode: &str) -> &str {
+    #[cfg(feature = "yiz-edition")]
+    if requested_mode.trim().eq_ignore_ascii_case("global") {
+        return "rule";
+    }
+
+    requested_mode
+}
+
 /// Restart the Clash core
 pub async fn restart_clash_core() {
     match CoreManager::global().restart_core().await {
@@ -66,23 +80,49 @@ fn after_change_clash_mode() {
     });
 }
 
-/// Change Clash mode (rule/global/direct/script)
+/// Change Clash mode (rule/global/direct/script).
 pub async fn change_clash_mode(mode: String) {
+    let effective_mode = effective_clash_mode(&mode);
+    #[cfg(feature = "yiz-edition")]
+    if effective_mode != mode.as_str() {
+        logging!(
+            warn,
+            Type::ProxyMode,
+            "YIZ mode fallback: requested={mode:?}, effective={effective_mode:?}"
+        );
+    }
+
     let mut mapping = Mapping::new();
-    mapping.insert(Value::from("mode"), Value::from(mode.as_str()));
+    mapping.insert(Value::from("mode"), Value::from(effective_mode));
     // Convert YAML mapping to JSON Value
     let json_value = serde_json::json!({
-        "mode": mode
+        "mode": effective_mode
     });
-    logging!(debug, Type::Core, "change clash mode to {mode}");
+    logging!(debug, Type::Core, "change clash mode to {effective_mode}");
     match handle::Handle::mihomo().await.patch_base_config(&json_value).await {
         Ok(_) => {
             // 更新订阅
-            Config::clash().await.edit_draft(|d| d.patch_config(&mapping));
+            let clash = Config::clash().await;
+            clash.edit_draft(|d| d.patch_config(&mapping));
+            clash.apply();
 
-            // 分离数据获取和异步调用
-            let clash_data = Config::clash().await.data_arc();
-            if clash_data.save_config().await.is_ok() {
+            let clash_data = clash.data_arc();
+            let save_result = clash_data.save_config().await;
+            #[cfg(feature = "yiz-edition")]
+            {
+                // Persistence failures must not undo the safe in-memory state.
+                logging_error!(Type::Config, save_result);
+                handle::Handle::refresh_clash();
+                logging_error!(Type::Tray, tray::Tray::global().update_menu().await);
+                logging_error!(
+                    Type::Tray,
+                    tray::Tray::global()
+                        .update_icon(&Config::verge().await.data_arc())
+                        .await
+                );
+            }
+            #[cfg(not(feature = "yiz-edition"))]
+            if save_result.is_ok() {
                 handle::Handle::refresh_clash();
                 logging_error!(Type::Tray, tray::Tray::global().update_menu().await);
                 logging_error!(
@@ -98,7 +138,37 @@ pub async fn change_clash_mode(mode: String) {
                 after_change_clash_mode();
             }
         }
-        Err(err) => logging!(error, Type::Core, "{err}"),
+        Err(err) => {
+            logging!(error, Type::Core, "{err}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::effective_clash_mode;
+
+    #[test]
+    fn mode_policy_preserves_non_global_requests() {
+        for mode in ["rule", "direct", "script", "custom"] {
+            assert_eq!(effective_clash_mode(mode), mode);
+        }
+    }
+
+    #[cfg(feature = "yiz-edition")]
+    #[test]
+    fn yiz_mode_policy_falls_back_for_global_variants() {
+        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
+            assert_eq!(effective_clash_mode(mode), "rule");
+        }
+    }
+
+    #[cfg(not(feature = "yiz-edition"))]
+    #[test]
+    fn generic_mode_policy_preserves_global_variants() {
+        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
+            assert_eq!(effective_clash_mode(mode), mode);
+        }
     }
 }
 
