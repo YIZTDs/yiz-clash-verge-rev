@@ -1,11 +1,13 @@
 /**
- * CLI tool to update version numbers in package.json, src-tauri/Cargo.toml, and src-tauri/tauri.conf.json.
+ * CLI tool to update version numbers in package.json, src-tauri/Cargo.toml,
+ * src-tauri/tauri.conf.json, and src-tauri/tauri.yiz.conf.json.
  *
  * Usage:
  *   pnpm release-version <version>
  *
  * <version> can be:
- *   - A full semver version (e.g., 1.2.3, v1.2.3, 1.2.3-beta, v1.2.3+build)
+ *   - A supported semver version (e.g., 1.2.3, v1.2.3, 1.2.3-beta,
+ *     1.2.3-yiz.0, v1.2.3+build)
  *   - A tag: "alpha", "beta", "rc", "autobuild", "autobuild-latest", or "deploytest"
  *     - "alpha", "beta", "rc": Appends the tag to the current base version (e.g., 1.2.3-beta)
  *     - "autobuild": Appends a timestamped autobuild tag (e.g., 1.2.3+autobuild.2406101530)
@@ -25,6 +27,7 @@
  *   - Update the version field in package.json
  *   - Update the version field in src-tauri/Cargo.toml
  *   - Update the version field in src-tauri/tauri.conf.json
+ *   - Update the version field in src-tauri/tauri.yiz.conf.json
  *
  * Errors are logged and the process exits with code 1 on failure.
  */
@@ -108,7 +111,7 @@ function generateShortTimestamp(withCommit = false, useTauriCommit = false) {
  * @returns {boolean}
  */
 function isValidVersion(version) {
-  return /^v?\d+\.\d+\.\d+(-(alpha|beta|rc)(\.\d+)?)?(\+[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$/i.test(
+  return /^v?\d+\.\d+\.\d+(-((alpha|beta|rc)(\.\d+)?|yiz\.\d+))?(\+[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$/i.test(
     version,
   )
 }
@@ -128,7 +131,7 @@ function normalizeVersion(version) {
  * @returns {string}
  */
 function getBaseVersion(version) {
-  let base = version.replace(/-(alpha|beta|rc)(\.\d+)?/i, '')
+  let base = version.replace(/-((alpha|beta|rc)(\.\d+)?|yiz\.\d+)/i, '')
   base = base.replace(/\+[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*/g, '')
   return base
 }
@@ -201,9 +204,12 @@ async function updateCargoVersion(newVersion) {
  * 更新 tauri.conf.json 版本号
  * @param {string} newVersion
  */
-async function updateTauriConfigVersion(newVersion) {
+async function updateTauriConfigVersion(
+  newVersion,
+  configFile = 'tauri.conf.json',
+) {
   const _dirname = process.cwd()
-  const tauriConfigPath = path.join(_dirname, 'src-tauri', 'tauri.conf.json')
+  const tauriConfigPath = path.join(_dirname, 'src-tauri', configFile)
   try {
     const data = await fs.readFile(tauriConfigPath, 'utf8')
     const tauriConfig = JSON.parse(data)
@@ -212,7 +218,7 @@ async function updateTauriConfigVersion(newVersion) {
       : newVersion
 
     console.log(
-      '[INFO]: Current tauri.conf.json version is: ',
+      `[INFO]: Current ${configFile} version is: `,
       tauriConfig.version,
     )
 
@@ -224,11 +230,9 @@ async function updateTauriConfigVersion(newVersion) {
       JSON.stringify(tauriConfig, null, 2),
       'utf8',
     )
-    console.log(
-      `[INFO]: tauri.conf.json version updated to: ${versionWithoutV}`,
-    )
+    console.log(`[INFO]: ${configFile} version updated to: ${versionWithoutV}`)
   } catch (error) {
-    console.error('Error updating tauri.conf.json version:', error)
+    console.error(`Error updating ${configFile} version:`, error)
     throw error
   }
 }
@@ -300,6 +304,7 @@ async function main(versionArg) {
     await updatePackageVersion(newVersion)
     await updateCargoVersion(newVersion)
     await updateTauriConfigVersion(newVersion)
+    await updateTauriConfigVersion(newVersion, 'tauri.yiz.conf.json')
     console.log('[SUCCESS]: All version updates completed successfully!')
   } catch (error) {
     console.error('[ERROR]: Failed to update versions:', error)

@@ -87,21 +87,42 @@ pnpm dev
 
 ### Release tag & remote build
 
-- 确认 `package.json` 与 `src-tauri/tauri*.conf.json` 里的版本号已更新（当前：`2.4.5-yiz.3`）。
-- **必须让标签指向 `main` 分支的最新提交**，否则 release workflow 会拒绝构建。
-- 推荐操作步骤：
+YIZ Edition 使用两次独立构建完成发布：先发布 RC 供人工验收，再发布稳定版供内网客户端更新。标签必须指向已经推送到远端 `main` 的提交，否则 Release workflow 会拒绝构建。
+
+以 `v2.4.7-rc.0` 和 `v2.4.7-yiz.0` 为例：
+
+1. 同步 `main`，确认工作区干净，并检查远端不存在目标标签。
+2. 在 `Changelog.md` 顶部添加 `## v2.4.7-yiz.0` 更新说明草稿。
+3. 运行 `pnpm release-version 2.4.7-rc.0`。该命令必须同步更新：
+   - `package.json`
+   - `src-tauri/Cargo.toml`
+   - `src-tauri/tauri.conf.json`
+   - `src-tauri/tauri.yiz.conf.json`
+4. 完成本地检查和 YIZ 构建，提交并推送 RC 版本到 `main`。
+5. 创建并推送附注标签 `v2.4.7-rc.0`。RC 会作为 GitHub prerelease 构建，不会更新稳定版客户端。
+6. 从 RC Release 下载并实际验收 Windows x64 普通版和内置 WebView2 版；同时检查 Windows ARM64 两种安装包及其 `.sig` 文件完整。
+7. 根据验收结果定稿 `Changelog.md`，运行 `pnpm release-version 2.4.7-yiz.0`，提交并推送稳定版到 `main`。
+8. 创建并推送附注标签 `v2.4.7-yiz.0`。稳定版工作流会发布 Release，并更新普通版和内置 WebView2 版的更新元数据。
+9. 等待整个 Release workflow 成功后，分别验证内网更新服务的 `/stable/default` 和 `/stable/webview2` 通道，再用旧版客户端完成一次端到端更新。
+
+不要使用 `pnpm publish-version` 执行正式发布；该命令会在版本修改尚未提交时创建标签，标签可能指向旧版本提交。
 
 ```shell
 git fetch origin
 git checkout main
-git pull                 # 确保 main 最新
-# 如果版本修改在其他分支，请先 merge/rebase 到 main 并 push
-git tag -a v2.4.5-yiz.3 -m "v2.4.5-yiz.3"   # 打在当前 HEAD（即 main）
-git push origin main                         # 如 main 有新提交需同步
-git push origin v2.4.5-yiz.3                 # 仅推送标签触发 release
-```
+git pull --ff-only
 
-（工作流监听推送到 origin 的 tag；保证 tag 来自主分支即可自动产出 release 包。）
+pnpm release-version 2.4.7-rc.0
+# 编辑 Changelog.md，运行检查，提交并推送 main
+git tag -a v2.4.7-rc.0 -m "v2.4.7-rc.0"
+git push origin v2.4.7-rc.0
+
+# RC 验收通过并定稿 Changelog.md 后
+pnpm release-version 2.4.7-yiz.0
+# 提交并推送 main
+git tag -a v2.4.7-yiz.0 -m "v2.4.7-yiz.0"
+git push origin v2.4.7-yiz.0
+```
 
 ## Acknowledgement
 
