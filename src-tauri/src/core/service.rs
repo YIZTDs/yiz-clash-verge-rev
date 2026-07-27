@@ -502,8 +502,10 @@ pub async fn prepare_yiz_startup_service() -> bool {
         sleep(SERVICE_WAIT_INTERVAL.min(deadline.saturating_duration_since(Instant::now()))).await;
     }
 
-    let mut manager = SERVICE_MANAGER.lock().await;
-    manager.0 = ServiceStatus::Unavailable("Service IPC path not ready during startup".into());
+    {
+        let mut manager = SERVICE_MANAGER.lock().await;
+        manager.0 = ServiceStatus::Unavailable("Service IPC path not ready during startup".into());
+    }
     logging!(
         warn,
         Type::Service,

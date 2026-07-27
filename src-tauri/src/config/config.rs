@@ -132,9 +132,7 @@ impl Config {
             let effective_mode = crate::feat::effective_clash_mode(mode);
             (effective_mode != mode).then_some(effective_mode.to_owned())
         });
-        let mode_changed = mode_to_migrate.is_some();
-        if mode_changed {
-            let mode_to_migrate = mode_to_migrate.expect("checked above");
+        if let Some(mode_to_migrate) = mode_to_migrate {
             clash.edit_draft(|config| {
                 config.0.insert("mode".into(), mode_to_migrate.into());
             });

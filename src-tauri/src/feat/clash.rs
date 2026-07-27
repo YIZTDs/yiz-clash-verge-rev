@@ -14,12 +14,17 @@ use smartstring::alias::String;
 /// In YIZ Edition, global mode is a disabled outbound mode. The core still
 /// understands it for external-controller clients, but App requests always
 /// fall back to rule mode.
+#[cfg(feature = "yiz-edition")]
 pub fn effective_clash_mode(requested_mode: &str) -> &str {
-    #[cfg(feature = "yiz-edition")]
     if requested_mode.trim().eq_ignore_ascii_case("global") {
         return "rule";
     }
 
+    requested_mode
+}
+
+#[cfg(not(feature = "yiz-edition"))]
+pub const fn effective_clash_mode(requested_mode: &str) -> &str {
     requested_mode
 }
 
@@ -144,34 +149,6 @@ pub async fn change_clash_mode(mode: String) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::effective_clash_mode;
-
-    #[test]
-    fn mode_policy_preserves_non_global_requests() {
-        for mode in ["rule", "direct", "script", "custom"] {
-            assert_eq!(effective_clash_mode(mode), mode);
-        }
-    }
-
-    #[cfg(feature = "yiz-edition")]
-    #[test]
-    fn yiz_mode_policy_falls_back_for_global_variants() {
-        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
-            assert_eq!(effective_clash_mode(mode), "rule");
-        }
-    }
-
-    #[cfg(not(feature = "yiz-edition"))]
-    #[test]
-    fn generic_mode_policy_preserves_global_variants() {
-        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
-            assert_eq!(effective_clash_mode(mode), mode);
-        }
-    }
-}
-
 /// Test delay to a URL through proxy.
 /// HTTPS: measures TLS handshake time. HTTP: measures HEAD round-trip time.
 pub async fn test_delay(url: String) -> anyhow::Result<u32> {
@@ -250,4 +227,32 @@ pub async fn test_delay(url: String) -> anyhow::Result<u32> {
     })
     .await
     .unwrap_or(Ok(10000u32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::effective_clash_mode;
+
+    #[test]
+    fn mode_policy_preserves_non_global_requests() {
+        for mode in ["rule", "direct", "script", "custom"] {
+            assert_eq!(effective_clash_mode(mode), mode);
+        }
+    }
+
+    #[cfg(feature = "yiz-edition")]
+    #[test]
+    fn yiz_mode_policy_falls_back_for_global_variants() {
+        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
+            assert_eq!(effective_clash_mode(mode), "rule");
+        }
+    }
+
+    #[cfg(not(feature = "yiz-edition"))]
+    #[test]
+    fn generic_mode_policy_preserves_global_variants() {
+        for mode in ["global", "GLOBAL", "GlObAl", " global "] {
+            assert_eq!(effective_clash_mode(mode), mode);
+        }
+    }
 }

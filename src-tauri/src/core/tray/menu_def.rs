@@ -2,10 +2,10 @@ use clash_verge_i18n::t;
 use std::borrow::Cow;
 
 macro_rules! define_menu {
-    ($($field:ident => $const_name:ident, $id:expr, $text:expr),+ $(,)?) => {
+    ($($(#[$attr:meta])* $field:ident => $const_name:ident, $id:expr, $text:expr),+ $(,)?) => {
         #[derive(Debug)]
         pub struct MenuTexts {
-            $(pub $field: Cow<'static, str>,)+
+            $($(#[$attr])* pub $field: Cow<'static, str>,)+
         }
 
         pub struct MenuIds;
@@ -13,13 +13,13 @@ macro_rules! define_menu {
         impl MenuTexts {
             pub fn new() -> Self {
                 Self {
-                    $($field: t!($text),)+
+                    $($(#[$attr])* $field: t!($text),)+
                 }
             }
         }
 
         impl MenuIds {
-            $(pub const $const_name: &'static str = $id;)+
+            $($(#[$attr])* pub const $const_name: &'static str = $id;)+
         }
     };
 }
@@ -27,6 +27,7 @@ macro_rules! define_menu {
 define_menu! {
     dashboard => DASHBOARD, "tray_dashboard", "tray.dashboard",
     rule_mode => RULE_MODE, "tray_rule_mode", "tray.ruleMode",
+    #[cfg(not(feature = "yiz-edition"))]
     global_mode => GLOBAL_MODE, "tray_global_mode", "tray.globalMode",
     direct_mode => DIRECT_MODE, "tray_direct_mode", "tray.directMode",
     outbound_modes => OUTBOUND_MODES, "tray_outbound_modes", "tray.outboundModes",
