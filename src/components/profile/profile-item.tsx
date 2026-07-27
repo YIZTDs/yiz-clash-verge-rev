@@ -36,10 +36,15 @@ import {
   getNextUpdateTime,
 } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
-import { useLoadingCache, useSetLoadingCache } from '@/services/states'
+import {
+  useAdminUI,
+  useLoadingCache,
+  useSetLoadingCache,
+} from '@/services/states'
 import type { TranslationKey } from '@/types/generated/i18n-keys'
 import { debugLog } from '@/utils/debug'
 import parseTraffic from '@/utils/parse-traffic'
+import { isYizEdition } from '@/utils/yiz-edition'
 
 import { ProfileBox } from './profile-box'
 import { ProxiesEditorViewer } from './proxies-editor-viewer'
@@ -92,6 +97,8 @@ export const ProfileItem = (props: Props) => {
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const loadingCache = useLoadingCache()
   const setLoadingCache = useSetLoadingCache()
+  const isYizAdminUI = useAdminUI()
+  const showYizSubscriptionAdvancedMenu = !isYizEdition || isYizAdminUI
 
   // 新增状态：是否显示下次更新时间
   const [showNextUpdate, setShowNextUpdate] = useState(false)
@@ -414,6 +421,27 @@ export const ProfileItem = (props: Props) => {
     delete: 'shared.actions.delete',
   } as const
 
+  const subscriptionAdvancedMenuItems: ContextMenuItem[] =
+    showYizSubscriptionAdvancedMenu
+      ? [
+          {
+            label: menuLabels.extendConfig,
+            handler: onEditMerge,
+            disabled: !option?.merge,
+          },
+          {
+            label: menuLabels.extendScript,
+            handler: onEditScript,
+            disabled: !option?.script,
+          },
+          {
+            label: menuLabels.openFile,
+            handler: onOpenFile,
+            disabled: false,
+          },
+        ]
+      : []
+
   const urlModeMenu: ContextMenuItem[] = [
     ...(hasHome
       ? [
@@ -454,21 +482,7 @@ export const ProfileItem = (props: Props) => {
       handler: onEditGroups,
       disabled: !option?.groups,
     },
-    {
-      label: menuLabels.extendConfig,
-      handler: onEditMerge,
-      disabled: !option?.merge,
-    },
-    {
-      label: menuLabels.extendScript,
-      handler: onEditScript,
-      disabled: !option?.script,
-    },
-    {
-      label: menuLabels.openFile,
-      handler: onOpenFile,
-      disabled: false,
-    },
+    ...subscriptionAdvancedMenuItems,
     {
       label: menuLabels.update,
       handler: () => onUpdate(0),
@@ -526,21 +540,7 @@ export const ProfileItem = (props: Props) => {
       handler: onEditGroups,
       disabled: !option?.groups,
     },
-    {
-      label: menuLabels.extendConfig,
-      handler: onEditMerge,
-      disabled: !option?.merge,
-    },
-    {
-      label: menuLabels.extendScript,
-      handler: onEditScript,
-      disabled: !option?.script,
-    },
-    {
-      label: menuLabels.openFile,
-      handler: onOpenFile,
-      disabled: false,
-    },
+    ...subscriptionAdvancedMenuItems,
     {
       label: menuLabels.delete,
       handler: () => {
