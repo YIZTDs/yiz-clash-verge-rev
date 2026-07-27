@@ -15,7 +15,7 @@ import { log_debug, log_error, log_info, log_success } from './utils.mjs'
 
 /**
  * Prebuild script with optimization features:
- * 1. Skip downloading mihomo core if it already exists (unless --force is used)
+ * 1. Skip downloading mihomo core only when its recorded version is current
  * 2. Cache version information for 1 hour to avoid repeated version checks
  * 3. Use file hash to detect changes and skip unnecessary chmod/copy operations
  * 4. Use --force or -f flag to force re-download and update all resources
@@ -26,6 +26,10 @@ const cwd = process.cwd()
 const TEMP_DIR = path.join(cwd, 'node_modules/.verge')
 const FORCE = process.argv.includes('--force') || process.argv.includes('-f')
 const VERSION_CACHE_FILE = path.join(TEMP_DIR, '.version_cache.json')
+const SIDECAR_VERSION_CACHE_FILE = path.join(
+  TEMP_DIR,
+  '.sidecar_version_cache.json',
+)
 const HASH_CACHE_FILE = path.join(TEMP_DIR, '.hash_cache.json')
 
 const PLATFORM_MAP = {
@@ -118,6 +122,42 @@ async function setCachedVersion(key, version) {
 }
 
 // =======================
+// Installed Sidecar Version Cache
+// =======================
+async function loadSidecarVersionCache() {
+  try {
+    if (fs.existsSync(SIDECAR_VERSION_CACHE_FILE)) {
+      const data = await fsp.readFile(SIDECAR_VERSION_CACHE_FILE, 'utf-8')
+      return JSON.parse(data)
+    }
+  } catch (err) {
+    log_debug('Failed to load sidecar version cache:', err.message)
+  }
+  return {}
+}
+async function saveSidecarVersionCache(cache) {
+  try {
+    await fsp.mkdir(TEMP_DIR, { recursive: true })
+    await fsp.writeFile(
+      SIDECAR_VERSION_CACHE_FILE,
+      JSON.stringify(cache, null, 2),
+    )
+    log_debug('Sidecar version cache saved')
+  } catch (err) {
+    log_debug('Failed to save sidecar version cache:', err.message)
+  }
+}
+async function getInstalledSidecarVersion(targetFile) {
+  const cache = await loadSidecarVersionCache()
+  return cache[targetFile]?.version ?? null
+}
+async function setInstalledSidecarVersion(targetFile, version) {
+  const cache = await loadSidecarVersionCache()
+  cache[targetFile] = { version }
+  await saveSidecarVersionCache(cache)
+}
+
+// =======================
 // Hash Cache & File Hash
 // =======================
 async function calculateFileHash(filePath) {
@@ -181,10 +221,8 @@ const META_ALPHA_VERSION_URL =
 const META_ALPHA_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha`
 let META_ALPHA_VERSION
 
-const META_VERSION_URL =
-  'https://github.com/MetaCubeX/mihomo/releases/latest/download/version.txt'
 const META_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download`
-let META_VERSION
+const META_VERSION = 'v1.19.21'
 
 const META_ALPHA_MAP = {
   'win32-x64': 'mihomo-windows-amd64-v2',
@@ -251,38 +289,6 @@ async function getLatestAlphaVersion() {
   }
 }
 
-async function getLatestReleaseVersion() {
-  if (!FORCE) {
-    const cached = await getCachedVersion('META_VERSION')
-    if (cached) {
-      META_VERSION = cached
-      return
-    }
-  }
-  const options = {}
-  const httpProxy =
-    process.env.HTTP_PROXY ||
-    process.env.http_proxy ||
-    process.env.HTTPS_PROXY ||
-    process.env.https_proxy
-  if (httpProxy) options.agent = new HttpsProxyAgent(httpProxy)
-
-  try {
-    const response = await fetch(META_VERSION_URL, {
-      ...options,
-      method: 'GET',
-    })
-    if (!response.ok)
-      throw new Error(`Failed to fetch ${META_VERSION_URL}: ${response.status}`)
-    META_VERSION = (await response.text()).trim()
-    log_info(`Latest release version: ${META_VERSION}`)
-    await setCachedVersion('META_VERSION', META_VERSION)
-  } catch (err) {
-    log_error('Error fetching latest release version:', err.message)
-    process.exit(1)
-  }
-}
-
 // =======================
 // Validate availability
 // =======================
@@ -302,6 +308,7 @@ function clashMetaAlpha() {
   const urlExt = isWin ? 'zip' : 'gz'
   return {
     name: 'verge-mihomo-alpha',
+    version: META_ALPHA_VERSION,
     targetFile: `verge-mihomo-alpha-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_ALPHA_VERSION}.${urlExt}`,
@@ -315,6 +322,7 @@ function clashMeta() {
   const urlExt = isWin ? 'zip' : 'gz'
   return {
     name: 'verge-mihomo',
+    version: META_VERSION,
     targetFile: `verge-mihomo-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_VERSION}.${urlExt}`,
@@ -375,13 +383,19 @@ async function downloadFile(url, outPath) {
 // resolveSidecar (支持 zip / tgz / gz)
 // =======================
 async function resolveSidecar(binInfo) {
-  const { name, targetFile, zipFile, exeFile, downloadURL } = binInfo
+  const { name, version, targetFile, zipFile, exeFile, downloadURL } = binInfo
   const sidecarPath = path.join(SIDECAR_DIR, targetFile)
   await fsp.mkdir(SIDECAR_DIR, { recursive: true })
 
-  if (!FORCE && fs.existsSync(sidecarPath)) {
-    log_success(`"${name}" already exists, skipping download`)
+  const installedVersion = await getInstalledSidecarVersion(targetFile)
+  if (!FORCE && fs.existsSync(sidecarPath) && installedVersion === version) {
+    log_success(`"${name}" ${version} is already installed, skipping download`)
     return
+  }
+  if (!FORCE && fs.existsSync(sidecarPath)) {
+    log_info(
+      `"${name}" cached version ${installedVersion ?? 'unknown'} does not match ${version}; downloading`,
+    )
   }
 
   const tempDir = path.join(TEMP_DIR, name)
@@ -402,6 +416,7 @@ async function resolveSidecar(binInfo) {
       zip.extractAllTo(tempDir, true)
       // 尝试按 exeFile 重命名，否则找第一个可执行文件
       if (fs.existsSync(tempExe)) {
+        await fsp.rm(sidecarPath, { force: true })
         await fsp.rename(tempExe, sidecarPath)
       } else {
         // 搜索候选
@@ -414,6 +429,7 @@ async function resolveSidecar(binInfo) {
         )
         if (!candidate)
           throw new Error(`Expected binary not found in ${tempDir}`)
+        await fsp.rm(sidecarPath, { force: true })
         await fsp.rename(path.join(tempDir, candidate), sidecarPath)
       }
       if (platform !== 'win32') execSync(`chmod 755 ${sidecarPath}`)
@@ -431,6 +447,7 @@ async function resolveSidecar(binInfo) {
       )
       if (!extracted) extracted = files[0]
       if (!extracted) throw new Error(`Expected file not found in ${tempDir}`)
+      await fsp.rm(sidecarPath, { force: true })
       await fsp.rename(path.join(tempDir, extracted), sidecarPath)
       execSync(`chmod 755 ${sidecarPath}`)
       log_success(`tgz processed: "${name}"`)
@@ -457,6 +474,7 @@ async function resolveSidecar(binInfo) {
       })
       log_success(`gz binary processed: "${name}"`)
     }
+    await setInstalledSidecarVersion(targetFile, version)
   } catch (err) {
     await fsp.rm(sidecarPath, { recursive: true, force: true })
     throw err
@@ -752,8 +770,7 @@ const tasks = [
   },
   {
     name: 'verge-mihomo',
-    func: () =>
-      getLatestReleaseVersion().then(() => resolveSidecar(clashMeta())),
+    func: () => resolveSidecar(clashMeta()),
     retry: 5,
   },
   { name: 'plugin', func: resolvePlugin, retry: 5, winOnly: true },
