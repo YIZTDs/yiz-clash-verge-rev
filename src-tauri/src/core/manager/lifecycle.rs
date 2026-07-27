@@ -88,6 +88,10 @@ impl CoreManager {
 
         let needs_service = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
 
+        if tauri_plugin_clash_verge_sysinfo::is_current_app_handle_admin(Handle::app_handle()) {
+            return;
+        }
+
         if !needs_service {
             return;
         }

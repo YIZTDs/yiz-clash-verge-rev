@@ -1,0 +1,90 @@
+{
+  "client": {
+    "version": "2.3.3",
+    "gitRevision": "b964ed2992599fadefd589425c1acdabcb875623"
+  },
+  "releaseTag": "v2.3.3",
+  "targets": {
+    "aarch64-apple-darwin": {
+      "archive": "clash-verge-service-ipc-v2.3.3-aarch64-apple-darwin.tar.gz",
+      "sha256": "8f21d81bd6217a6c5011b0238a3e654d27646d4e63fdb8a3568412e2e108720a",
+      "executables": {
+        "clash-verge-service": "fae31ddf6377fa46bd56f1d7c0d5cef928038fac7a748fbf863bab611ac69eac",
+        "clash-verge-service-install": "236c74ae650aa0bebc72901d4d79cfa4922be86760b86b1bb065d7a498a0582c",
+        "clash-verge-service-uninstall": "e7f8221c8bab3a2f1dc05ade6f212d0337fb2d92fad65c05c1c67a141852f1b0"
+      }
+    },
+    "aarch64-pc-windows-msvc": {
+      "archive": "clash-verge-service-ipc-v2.3.3-aarch64-pc-windows-msvc.zip",
+      "sha256": "440f1e149a6e25d363fb0a351690bba3bf9bf926cde5c5236e7f24757cba43e8",
+      "executables": {
+        "clash-verge-service.exe": "6c8541be3076ee13ff69f7c7c2396ead3a2cbefa041df765f0ae75658a45da07",
+        "clash-verge-service-install.exe": "cb7774ba48360c38a868e96f0083a34ad8efa80f7b77d8ab8abc12bc26f2d8ac",
+        "clash-verge-service-uninstall.exe": "efa3d0cc08a4aa953f46b5f313185bb97bf5d92237852644ef256d938ea9e043"
+      }
+    },
+    "aarch64-unknown-linux-gnu": {
+      "archive": "clash-verge-service-ipc-v2.3.3-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "5814f155fe8e7835a71e682164e69051820b2eeb9af18ad0f1fd94496aa9c06a",
+      "executables": {
+        "clash-verge-service": "6e42a531440bbbcf08655213c476c8e0280fc0c94f0562b73537cbdcea5f63ef",
+        "clash-verge-service-install": "fe9f64ac95371f8909a4596015125fce2d0799fd89297e5c6273b34564edf88c",
+        "clash-verge-service-uninstall": "89d67f7a0d19247b7d091bdeef84114d0c996628a307d5ce88262cab3e5e86ef"
+      }
+    },
+    "armv7-unknown-linux-gnueabihf": {
+      "archive": "clash-verge-service-ipc-v2.3.3-armv7-unknown-linux-gnueabihf.tar.gz",
+      "sha256": "9fa438930e9a0861c143415459577f140d1939e32f1da4f2bd2f85369d15d926",
+      "executables": {
+        "clash-verge-service": "4abf5b72129ebe5838595afe0606889f190f57440513af19130467332cad6ada",
+        "clash-verge-service-install": "a8e678989812f5b5ed90ba87aae62fe45823b996df8d05e693cf87d0c08b9952",
+        "clash-verge-service-uninstall": "e76a3ceec02b0591ee8188ba4961f687a92a82072afaeab07ccac8ad87921f07"
+      }
+    },
+    "i686-pc-windows-msvc": {
+      "archive": "clash-verge-service-ipc-v2.3.3-i686-pc-windows-msvc.zip",
+      "sha256": "64bb9dbf520213eabd3f4345c871f72d81ace0cd6f356d65fe48db7a83a1c0e6",
+      "executables": {
+        "clash-verge-service.exe": "704d2d4ce80b31f9a2595440bc09d65db70fad1e0209684505ccfa64187e0ceb",
+        "clash-verge-service-install.exe": "19fbcf8d0ed283c8637c34344fd218aeb8554b5209c742bee1672f0b54cd3a52",
+        "clash-verge-service-uninstall.exe": "883cf6a2245d1d6277c33779cf8f1f5d86ce451b1fab60ed95f5436917cf1301"
+      }
+    },
+    "i686-unknown-linux-gnu": {
+      "archive": "clash-verge-service-ipc-v2.3.3-i686-unknown-linux-gnu.tar.gz",
+      "sha256": "b22d7409c4d167fa333d59c54e5be6f962cb2484ea264ced59491dbabe19907d",
+      "executables": {
+        "clash-verge-service": "e4d504caefada68db27c021439b4a77d255e04963ef848fad732fd60f582ad79",
+        "clash-verge-service-install": "2e682ba242e162a4aaa31f6f51ac3547049f1f5ff71ed2193d1f33ed5ab023cf",
+        "clash-verge-service-uninstall": "33ef26ede56c47f77540c52aae389f5dc5bf25ee81997af533ffd46bf9532c88"
+      }
+    },
+    "x86_64-apple-darwin": {
+      "archive": "clash-verge-service-ipc-v2.3.3-x86_64-apple-darwin.tar.gz",
+      "sha256": "aed2d3e2434f1130b706c67c3f6907b73f85e1315065307086eef0a98500aab9",
+      "executables": {
+        "clash-verge-service": "40ea6e126019a022f7c73962d2078ab3bf61538b3ed88134e278cb1428f8d362",
+        "clash-verge-service-install": "b330f00fbc5fb40e1481a12cbe9485e5dcba59c62451cab0827951f6656afd29",
+        "clash-verge-service-uninstall": "51fd649c1b11d10301bb736a04c742524e5b5a453f9a8af0911f9f23347bf9b3"
+      }
+    },
+    "x86_64-pc-windows-msvc": {
+      "archive": "clash-verge-service-ipc-v2.3.3-x86_64-pc-windows-msvc.zip",
+      "sha256": "55a4f48c61c9800573ea893b9098e7780c269a3fae804776338d96e91500fd2d",
+      "executables": {
+        "clash-verge-service.exe": "785d5075045ca2c592150943b39d81aa30a57aed056e93c2c74d684ed0653999",
+        "clash-verge-service-install.exe": "edd1c4eb2c6415dcdd47f2baab5114185923a8ddaaddd54f491ad04a87a6314c",
+        "clash-verge-service-uninstall.exe": "eeef29b341ab575a90ace55402e556446589ca0828e61d5beffe7965c01eefaf"
+      }
+    },
+    "x86_64-unknown-linux-gnu": {
+      "archive": "clash-verge-service-ipc-v2.3.3-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "36d95d1fbb38af35e9e6a08a2a42f2a764bb1e2bd62e803745ef8a3de770fd2e",
+      "executables": {
+        "clash-verge-service": "8d5305ba7237f55d6f0325b9e84db56b6979a25569a1aa2bd5f40a1f06bf1f79",
+        "clash-verge-service-install": "0733602377deb823ee1fe8116e01afd1114798968ee13035f1d89883aa22fae9",
+        "clash-verge-service-uninstall": "286f76e2c36a1697113aa22ffe472a8bad9b87643b3bfd9590542dcaa2aee2ba"
+      }
+    }
+  }
+}

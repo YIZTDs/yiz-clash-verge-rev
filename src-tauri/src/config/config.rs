@@ -5,7 +5,7 @@ use crate::{
     core::{
         CoreManager,
         handle::{self, Handle},
-        service, tray,
+        service,
         validate::CoreConfigValidator,
     },
     enhance,
@@ -71,7 +71,7 @@ impl Config {
     }
 
     /// 初始化订阅
-    pub async fn init_config() -> Result<()> {
+    pub async fn init_config() -> Result<Option<crate::core::startup_network::StartupNetworkOutcome>> {
         Self::ensure_default_profile_items().await?;
         #[cfg(feature = "yiz-edition")]
         Self::migrate_yiz_disabled_outbound_mode().await;
@@ -83,27 +83,26 @@ impl Config {
         let verge = Self::verge().await.latest_arc();
         clash_verge_i18n::sync_locale(verge.language.as_deref());
 
-        // init Tun mode
+        // Initialize the startup traffic takeover policy before any window or
+        // core can observe the persisted network-mode switches.
         let handle = Handle::app_handle();
         let is_admin = is_current_app_handle_admin(handle);
         #[cfg(not(feature = "yiz-edition"))]
-        let is_service_available = service::is_service_available().await.is_ok();
-        #[cfg(feature = "yiz-edition")]
-        let mut is_service_available = service::is_service_available().await.is_ok();
-        #[cfg(feature = "yiz-edition")]
-        Self::yiz_init_tun_mode(is_admin, &mut is_service_available).await;
-        if !is_admin && !is_service_available {
-            let verge = Self::verge().await;
-            verge.edit_draft(|d| {
-                d.enable_tun_mode = Some(false);
-            });
-            verge.apply();
-            let _ = tray::Tray::global().update_menu().await;
+        {
+            let is_service_available = service::is_service_available().await.is_ok();
+            if !is_admin && !is_service_available {
+                let verge = Self::verge().await;
+                verge.edit_draft(|d| {
+                    d.enable_tun_mode = Some(false);
+                });
+                verge.apply();
 
-            // 分离数据获取和异步调用避免Send问题
-            let verge_data = Self::verge().await.latest_arc();
-            logging_error!(Type::Core, verge_data.save_file().await);
+                let verge_data = Self::verge().await.latest_arc();
+                logging_error!(Type::Core, verge_data.save_file().await);
+            }
         }
+        #[cfg(feature = "yiz-edition")]
+        let startup_network_outcome = Self::apply_yiz_startup_network_outcome(is_admin).await;
 
         let validation_result = Self::generate_and_validate().await?;
 
@@ -118,7 +117,10 @@ impl Config {
             let _ = profiles.cleanup_orphaned_files().await;
         }
 
-        Ok(())
+        #[cfg(feature = "yiz-edition")]
+        return Ok(Some(startup_network_outcome));
+        #[cfg(not(feature = "yiz-edition"))]
+        Ok(None)
     }
 
     /// Enforce the YIZ outbound-mode policy before any runtime configuration,
@@ -180,50 +182,47 @@ impl Config {
     }
 
     #[cfg(feature = "yiz-edition")]
-    async fn yiz_init_tun_mode(is_admin: bool, is_service_available: &mut bool) {
-        if is_admin && !*is_service_available {
+    async fn apply_yiz_startup_network_outcome(is_admin: bool) -> crate::core::startup_network::StartupNetworkOutcome {
+        use crate::core::startup_network::{StartupNetworkOutcome, select_startup_network_outcome};
+
+        let service_ready = if is_admin {
+            false
+        } else {
+            service::prepare_yiz_startup_service().await
+        };
+        let outcome = select_startup_network_outcome(is_admin, service_ready);
+        let (enable_tun_mode, enable_system_proxy) = outcome.config_flags();
+
+        let verge = Self::verge().await;
+        verge.edit_draft(|config| {
+            config.enable_tun_mode = Some(enable_tun_mode);
+            config.enable_system_proxy = Some(enable_system_proxy);
+        });
+        verge.apply();
+
+        let verge_data = verge.data_arc();
+        if let Err(err) = verge_data.save_file().await {
             logging!(
-                info,
-                Type::Service,
-                "[YIZ] TUN service unavailable under admin, attempting reinstall"
+                warn,
+                Type::Config,
+                "[YIZ] failed to persist startup network outcome: {err}"
             );
-            let mut manager = service::SERVICE_MANAGER.lock().await;
-            if let Err(err) = manager
-                .handle_service_status(&service::ServiceStatus::ReinstallRequired)
-                .await
-            {
-                logging!(warn, Type::Service, "[YIZ] TUN service reinstall failed: {}", err);
-            } else {
-                *is_service_available = service::is_service_available().await.is_ok();
-                logging!(
-                    info,
-                    Type::Service,
-                    "[YIZ] TUN service reinstall finished (available: {})",
-                    *is_service_available
-                );
-            }
         }
 
-        if *is_service_available {
-            let verge = Self::verge().await;
-            let tun_enabled = verge.latest_arc().enable_tun_mode.unwrap_or(false);
-            if !tun_enabled {
-                logging!(info, Type::Service, "[YIZ] TUN service available, enabling TUN mode");
-                verge.edit_draft(|d| {
-                    d.enable_tun_mode = Some(true);
-                });
-                verge.apply();
-                let _ = tray::Tray::global().update_menu().await;
-                let verge_data = Self::verge().await.latest_arc();
-                logging_error!(Type::Core, verge_data.save_file().await);
-            } else {
-                logging!(
-                    info,
-                    Type::Service,
-                    "[YIZ] TUN service available, TUN mode already enabled"
-                );
-            }
+        match outcome {
+            StartupNetworkOutcome::Tun => logging!(
+                info,
+                Type::Service,
+                "[YIZ] startup selected TUN mode (service ready: {service_ready})"
+            ),
+            StartupNetworkOutcome::SystemProxyFallback => logging!(
+                warn,
+                Type::Service,
+                "[YIZ] service is not Ready; startup selected system proxy fallback"
+            ),
         }
+
+        outcome
     }
 
     // Ensure "Merge" and "Script" profile items exist, adding them if missing.

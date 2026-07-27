@@ -2,16 +2,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 
+#[cfg(not(feature = "yiz-edition"))]
+use crate::core::service::{SERVICE_MANAGER, ServiceManager, is_service_ipc_path_exists};
 use crate::{
     config::Config,
-    core::{
-        CoreManager, Timer,
-        hotkey::Hotkey,
-        logger::Logger,
-        service::{SERVICE_MANAGER, ServiceManager, is_service_ipc_path_exists},
-        sysopt,
-        tray::Tray,
-    },
+    core::{CoreManager, Timer, hotkey::Hotkey, logger::Logger, sysopt, tray::Tray},
     feat,
     module::{auto_backup::AutoBackupManager, lightweight::auto_lightweight_boot},
     process::AsyncHandler,
@@ -51,15 +46,31 @@ pub fn resolve_setup_async() {
         logging!(info, Type::ClashVergeRev, "Version: {}", env!("CARGO_PKG_VERSION"));
 
         init_startup_script().await;
+        #[cfg(feature = "yiz-edition")]
+        let startup_network_outcome = init_verge_config().await;
+        #[cfg(not(feature = "yiz-edition"))]
         init_verge_config().await;
         Config::verify_config_initialization().await;
         init_window().await;
 
-        let core_init = AsyncHandler::spawn(|| async {
+        let core_init = AsyncHandler::spawn(move || async move {
+            #[cfg(not(feature = "yiz-edition"))]
             init_service_manager().await;
             init_core_manager().await;
             init_system_proxy().await;
             init_system_proxy_guard().await;
+
+            #[cfg(feature = "yiz-edition")]
+            if matches!(
+                startup_network_outcome,
+                Some(crate::core::startup_network::StartupNetworkOutcome::SystemProxyFallback)
+            ) {
+                tokio::time::sleep(crate::constants::timing::STARTUP_ERROR_DELAY).await;
+                crate::core::handle::Handle::notice_message(
+                    "startup_network::system_proxy_fallback",
+                    "TUN 服务尚未就绪，本次启动已启用系统代理模式。",
+                );
+            }
         });
 
         let tray_init = async {
@@ -143,10 +154,17 @@ pub(super) async fn init_tray() {
     logging_error!(Type::Setup, Tray::global().init().await);
 }
 
-pub(super) async fn init_verge_config() {
-    logging_error!(Type::Setup, Config::init_config().await);
+pub(super) async fn init_verge_config() -> Option<crate::core::startup_network::StartupNetworkOutcome> {
+    match Config::init_config().await {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            logging!(error, Type::Setup, "Verge config initialization failed: {err}");
+            None
+        }
+    }
 }
 
+#[cfg(not(feature = "yiz-edition"))]
 pub(super) async fn init_service_manager() {
     clash_verge_service_ipc::set_config(Some(ServiceManager::config())).await;
     if !is_service_ipc_path_exists() {

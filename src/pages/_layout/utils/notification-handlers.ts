@@ -85,6 +85,7 @@ export const handleNoticeMessage = (
         'settings.feedback.notifications.clash.changeFailed',
         msg,
       ),
+    'startup_network::system_proxy_fallback': () => showNotice.info(msg),
   }
 
   const handler = handlers[status]

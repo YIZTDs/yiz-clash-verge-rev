@@ -15,6 +15,8 @@ use std::{
     process::Command as StdCommand,
     time::Duration,
 };
+#[cfg(feature = "yiz-edition")]
+use tokio::time::Instant;
 use tokio::{sync::Mutex, time::sleep};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -472,6 +474,44 @@ pub fn is_service_ipc_path_exists() -> bool {
     Path::new(clash_verge_service_ipc::IPC_PATH).exists()
 }
 
+/// Perform the single service readiness attempt used by YIZ Edition startup.
+///
+/// The bounded wait is only for the IPC path. Once the path appears, the
+/// existing manager refresh owns any necessary reinstall and waits for that
+/// operation to complete before reporting the final `Ready` state.
+#[cfg(feature = "yiz-edition")]
+pub async fn prepare_yiz_startup_service() -> bool {
+    use crate::constants::timing::{SERVICE_WAIT_INTERVAL, SERVICE_WAIT_MAX};
+
+    clash_verge_service_ipc::set_config(Some(ServiceManager::config())).await;
+    let deadline = Instant::now() + SERVICE_WAIT_MAX;
+
+    while Instant::now() < deadline {
+        if is_service_ipc_path_exists() {
+            let mut manager = SERVICE_MANAGER.lock().await;
+            if let Err(err) = manager.init().await {
+                logging!(warn, Type::Service, "[YIZ] startup service connection failed: {err}");
+                return false;
+            }
+            if let Err(err) = manager.refresh_without_tray().await {
+                logging!(warn, Type::Service, "[YIZ] startup service refresh failed: {err}");
+            }
+            return matches!(manager.current(), ServiceStatus::Ready);
+        }
+
+        sleep(SERVICE_WAIT_INTERVAL.min(deadline.saturating_duration_since(Instant::now()))).await;
+    }
+
+    let mut manager = SERVICE_MANAGER.lock().await;
+    manager.0 = ServiceStatus::Unavailable("Service IPC path not ready during startup".into());
+    logging!(
+        warn,
+        Type::Service,
+        "[YIZ] service IPC path was not ready after 3 seconds"
+    );
+    false
+}
+
 impl ServiceManager {
     pub fn default() -> Self {
         Self(ServiceStatus::Unavailable("Need Checks".into()))
@@ -498,9 +538,24 @@ impl ServiceManager {
     }
 
     pub async fn refresh(&mut self) -> Result<()> {
+        self.refresh_with_tray_update(true).await
+    }
+
+    /// Refresh the manager before the application UI exists.
+    ///
+    /// Startup network selection must not initialize or mutate the tray.
+    #[cfg(feature = "yiz-edition")]
+    pub async fn refresh_without_tray(&mut self) -> Result<()> {
+        self.refresh_with_tray_update(false).await
+    }
+
+    async fn refresh_with_tray_update(&mut self, update_tray: bool) -> Result<()> {
         let status = self.check_service_comprehensive().await;
         self.0 = status.clone();
-        logging_error!(Type::Service, self.handle_service_status(&status).await);
+        logging_error!(
+            Type::Service,
+            self.handle_service_status_with_tray(&status, update_tray).await
+        );
         Ok(())
     }
 
@@ -515,6 +570,10 @@ impl ServiceManager {
 
     /// 根据服务状态执行相应操作
     pub async fn handle_service_status(&mut self, status: &ServiceStatus) -> Result<()> {
+        self.handle_service_status_with_tray(status, true).await
+    }
+
+    async fn handle_service_status_with_tray(&mut self, status: &ServiceStatus, update_tray: bool) -> Result<()> {
         match status {
             ServiceStatus::Ready => {
                 logging!(info, Type::Service, "服务就绪，直接启动");
@@ -547,8 +606,10 @@ impl ServiceManager {
             }
         }
 
-        // 防止服务安装成功后，内核未完全启动导致系统托盘无法获取代理节点信息
-        Tray::global().update_menu().await?;
+        if update_tray {
+            // 防止服务安装成功后，内核未完全启动导致系统托盘无法获取代理节点信息
+            Tray::global().update_menu().await?;
+        }
         Ok(())
     }
 }

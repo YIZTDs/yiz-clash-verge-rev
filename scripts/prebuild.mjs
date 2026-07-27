@@ -72,6 +72,12 @@ const RESOURCES_DIR = path.join(cwd, 'src-tauri', 'resources')
 const SIDECAR_DIR = path.join(cwd, 'src-tauri', 'sidecar')
 // Linux service binaries are bundled as externalBin sidecars (see tauri.linux.conf.json)
 const SERVICE_DIR = platform === 'linux' ? SIDECAR_DIR : RESOURCES_DIR
+const SERVICE_BUNDLE_MANIFEST = JSON.parse(
+  await fsp.readFile(
+    path.join(cwd, 'scripts', 'service-bundle-manifest.json'),
+    'utf8',
+  ),
+)
 
 // =======================
 // Version Cache
@@ -577,33 +583,129 @@ const resolveServicePermission = async () => {
 // =======================
 // Other resource resolvers (service, mmdb, geosite, geoip, enableLoopback)
 // =======================
-const SERVICE_URL = `https://github.com/clash-verge-rev/clash-verge-service-ipc/releases/download/${SIDECAR_HOST}`
-const resolveService = () => {
-  const ext = platform === 'win32' ? '.exe' : ''
-  const suffix = platform === 'linux' ? '-' + SIDECAR_HOST : ''
-  return resolveResource({
-    file: 'clash-verge-service' + suffix + ext,
-    dir: SERVICE_DIR,
-    downloadURL: `${SERVICE_URL}/clash-verge-service${ext}`,
-  })
+const sha256 = async (filePath) =>
+  createHash('sha256')
+    .update(await fsp.readFile(filePath))
+    .digest('hex')
+
+const assertServiceBundleCargoLock = async () => {
+  const { client, releaseTag } = SERVICE_BUNDLE_MANIFEST
+  const lock = await fsp.readFile(path.join(cwd, 'Cargo.lock'), 'utf8')
+  const packageEntry = lock
+    .split('[[package]]')
+    .find((entry) => entry.includes('name = "clash_verge_service_ipc"'))
+
+  if (!packageEntry)
+    throw new Error('clash_verge_service_ipc is missing from Cargo.lock')
+
+  const expectedSource = `git+https://github.com/clash-verge-rev/clash-verge-service-ipc?tag=${releaseTag}#${client.gitRevision}`
+  if (
+    !packageEntry.includes(`version = "${client.version}"`) ||
+    !packageEntry.includes(`source = "${expectedSource}"`)
+  ) {
+    throw new Error(
+      `Cargo.lock must pin clash_verge_service_ipc ${client.version} at ${client.gitRevision}`,
+    )
+  }
 }
-const resolveInstall = () => {
-  const ext = platform === 'win32' ? '.exe' : ''
-  const suffix = platform === 'linux' ? '-' + SIDECAR_HOST : ''
-  return resolveResource({
-    file: 'clash-verge-service-install' + suffix + ext,
-    dir: SERVICE_DIR,
-    downloadURL: `${SERVICE_URL}/clash-verge-service-install${ext}`,
-  })
+
+const serviceDestinationName = (archiveName) => {
+  const extension = platform === 'win32' ? '.exe' : ''
+  const suffix = platform === 'linux' ? `-${SIDECAR_HOST}` : ''
+  const baseName = extension
+    ? archiveName.slice(0, -extension.length)
+    : archiveName
+  return `${baseName}${suffix}${extension}`
 }
-const resolveUninstall = () => {
-  const ext = platform === 'win32' ? '.exe' : ''
-  const suffix = platform === 'linux' ? '-' + SIDECAR_HOST : ''
-  return resolveResource({
-    file: 'clash-verge-service-uninstall' + suffix + ext,
-    dir: SERVICE_DIR,
-    downloadURL: `${SERVICE_URL}/clash-verge-service-uninstall${ext}`,
-  })
+
+const serviceFilesMatchManifest = async (bundle) => {
+  const results = await Promise.all(
+    Object.entries(bundle.executables).map(
+      async ([archiveName, expectedHash]) => {
+        const destination = path.join(
+          SERVICE_DIR,
+          serviceDestinationName(archiveName),
+        )
+        return (
+          fs.existsSync(destination) &&
+          (await sha256(destination)) === expectedHash
+        )
+      },
+    ),
+  )
+  return results.every(Boolean)
+}
+
+const resolveServiceBundle = async () => {
+  const bundle = SERVICE_BUNDLE_MANIFEST.targets[SIDECAR_HOST]
+  if (!bundle) {
+    throw new Error(`service bundle does not support target "${SIDECAR_HOST}"`)
+  }
+
+  await assertServiceBundleCargoLock()
+  await fsp.mkdir(SERVICE_DIR, { recursive: true })
+  if (!FORCE && (await serviceFilesMatchManifest(bundle))) {
+    log_success(
+      `service bundle ${SERVICE_BUNDLE_MANIFEST.releaseTag} is verified`,
+    )
+    return
+  }
+
+  const tempDir = path.join(TEMP_DIR, `service-bundle-${SIDECAR_HOST}`)
+  const archivePath = path.join(tempDir, bundle.archive)
+  const extractDir = path.join(tempDir, 'extracted')
+  const downloadURL = `https://github.com/clash-verge-rev/clash-verge-service-ipc/releases/download/${SERVICE_BUNDLE_MANIFEST.releaseTag}/${bundle.archive}`
+
+  await fsp.rm(tempDir, { recursive: true, force: true })
+  await fsp.mkdir(extractDir, { recursive: true })
+  try {
+    await downloadFile(downloadURL, archivePath)
+    if ((await sha256(archivePath)) !== bundle.sha256) {
+      throw new Error(`service archive checksum mismatch: ${bundle.archive}`)
+    }
+
+    if (bundle.archive.endsWith('.zip')) {
+      new AdmZip(archivePath).extractAllTo(extractDir, true)
+    } else {
+      await extract({ cwd: extractDir, file: archivePath })
+    }
+
+    const verifiedFiles = await Promise.all(
+      Object.entries(bundle.executables).map(
+        async ([archiveName, expectedHash]) => {
+          const source = path.join(extractDir, archiveName)
+          if (
+            !fs.existsSync(source) ||
+            (await sha256(source)) !== expectedHash
+          ) {
+            throw new Error(
+              `service executable checksum mismatch: ${archiveName}`,
+            )
+          }
+          return [
+            source,
+            path.join(SERVICE_DIR, serviceDestinationName(archiveName)),
+          ]
+        },
+      ),
+    )
+
+    await Promise.all(
+      verifiedFiles.map(([source, destination]) =>
+        fsp.copyFile(source, destination),
+      ),
+    )
+    if (platform !== 'win32') {
+      await Promise.all(
+        verifiedFiles.map(([, destination]) => fsp.chmod(destination, 0o755)),
+      )
+    }
+    log_success(
+      `service bundle ${SERVICE_BUNDLE_MANIFEST.releaseTag} installed and verified`,
+    )
+  } finally {
+    await fsp.rm(tempDir, { recursive: true, force: true })
+  }
 }
 
 const resolveMmdb = () =>
@@ -655,9 +757,7 @@ const tasks = [
     retry: 5,
   },
   { name: 'plugin', func: resolvePlugin, retry: 5, winOnly: true },
-  { name: 'service', func: resolveService, retry: 5 },
-  { name: 'install', func: resolveInstall, retry: 5 },
-  { name: 'uninstall', func: resolveUninstall, retry: 5 },
+  { name: 'service-bundle', func: resolveServiceBundle, retry: 1 },
   { name: 'mmdb', func: resolveMmdb, retry: 5 },
   { name: 'geosite', func: resolveGeosite, retry: 5 },
   { name: 'geoip', func: resolveGeoIP, retry: 5 },
